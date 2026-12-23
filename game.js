@@ -1,0 +1,72 @@
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const canvas=$('world'),ctx=canvas.getContext('2d');
+const W=960,H=600,T=32,COLS=30,ROWS=18;
+const screens=['title-screen','game-screen','dialogue-screen','pause-screen','ending-screen'];
+const show=id=>{screens.forEach(s=>$(s).classList.toggle('active',s===id));};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let state,keys={},lastTime=0,toastTimer=0,dialogueQueue=[],dialoguePos=0,activeDialogue=null;
+const colors={wall:'#202b37',floor:'#17212a',floor2:'#1a2630',edge:'#33424c',cyan:'#8bd9d0',gold:'#d7b77b'};
+function freshState(){
+ const map=Array.from({length:ROWS},(_,y)=>Array.from({length:COLS},(_,x)=>(x===0||y===0||x===COLS-1||y===ROWS-1)?1:0));
+ // Interior partitions create three connected station wings.
+ for(let y=1;y<17;y++){if(y!==8&&y!==13)map[y][10]=1;if(y!==9&&y!==14)map[y][19]=1;}
+ for(let x=1;x<10;x++){if(x!==5)map[9][x]=1;}
+ for(let x=20;x<29;x++){if(x!==25)map[7][x]=1;}
+ return {map,player:{x:3.5*T,y:3.5*T,r:10,speed:145,face:0},power:false,archive:false,signal:false,beacon:false,ending:false,notes:[],visited:{},frequency:87.0,radioUnlocked:false,started:false,playTime:0};
+}
+const objects=[
+ {id:'generator',x:3.5,y:14.5,r:31,label:'BACKUP GENERATOR',hint:'E  RESTORE POWER',run:()=>restorePower()},
+ {id:'note1',x:6.5,y:4.5,r:34,label:'MAINTENANCE NOTE',hint:'E  READ NOTE',run:()=>readNote(0)},
+ {id:'note2',x:7.5,y:12.5,r:34,label:'SHIFT LOG',hint:'E  READ LOG',run:()=>readNote(1)},
+ {id:'archive',x:14.5,y:4.5,r:34,label:'ARCHIVE TERMINAL',hint:'E  ACCESS ARCHIVE',run:()=>accessArchive()},
+ {id:'note3',x:16.5,y:12.5,r:34,label:'VOICE TRANSCRIPT',hint:'E  READ TRANSCRIPT',run:()=>readNote(2)},
+ {id:'radio',x:24.5,y:11.5,r:38,label:'SHORTWAVE RECEIVER',hint:'E  TUNE RECEIVER',run:()=>useRadio()},
+ {id:'note4',x:23.5,y:3.5,r:34,label:'ROOFTOP ACCESS CARD',hint:'E  READ CARD',run:()=>readNote(3)},
+ {id:'beacon',x:26.5,y:3.5,r:34,label:'ROOFTOP BEACON',hint:'E  ACTIVATE BEACON',run:()=>activateBeacon()},
+ {id:'note5',x:4.5,y:6.5,r:34,label:'OLD PHOTOGRAPH',hint:'E  LOOK CLOSER',run:()=>readNote(4)},
+ {id:'exit',x:27.5,y:15.5,r:34,label:'FRONT DOOR',hint:'E  LEAVE THE STATION',run:()=>tryExit()}
+];
+const noteData=[
+ {title:'Maintenance note',text:'Generator fuel line is clear. If the main grid fails, the backup switch is behind the old desk. The receiver was left on 88.4 MHz.'},
+ {title:'Shift log · 14 October',text:'Mara called again. She says the night signal is not interference. It repeats the names of people who have not called in years. I told her to stop listening.'},
+ {title:'Transcript fragment',text:'VOICE A: You said the storm would pass.\nVOICE B: I know.\nVOICE A: You always say that when you do not know what else to say.\n[RECORDING ENDS]'},
+ {title:'Roof access card',text:'BEACON PROCEDURE: Restore backup power. Retrieve the archive key from the terminal. The rooftop transmitter must be activated manually.'},
+ {title:'Photograph',text:'A faded photograph: two people sitting on the station steps, years younger. On the back, in careful handwriting: “For Elias. When you are ready to come home.”'}
+];
+function say(lines,done){dialogueQueue=lines;dialoguePos=0;activeDialogue=done||null;renderDialogue();show('dialogue-screen');}
+function renderDialogue(){const d=dialogueQueue[dialoguePos];$('dialogue-tag').textContent=d.tag||'INCOMING TRANSMISSION';$('dialogue-index').textContent=String(dialoguePos+1).padStart(2,'0')+' / '+String(dialogueQueue.length).padStart(2,'0');$('dialogue-speaker').textContent=d.speaker||'ELIAS';$('dialogue-text').textContent=d.text;$('dialogue-next').innerHTML=dialoguePos===dialogueQueue.length-1?'CLOSE TRANSMISSION <b>↗</b>':'CONTINUE <b>→</b>';}
+$('dialogue-next').addEventListener('click',()=>{dialoguePos++;if(dialoguePos<dialogueQueue.length)renderDialogue();else{const fn=activeDialogue;activeDialogue=null;show('game-screen');if(fn)fn();}});
+function notify(text){const el=$('toast');el.textContent=text;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2300);}
+function updateObjective(title,copy){$('objective-title').textContent=title;$('objective-copy').textContent=copy;}
+function addNote(i){if(state.notes.includes(i))return;state.notes.push(i);$('note-count').textContent=state.notes.length+'/5';const el=document.createElement('div');el.className='note-item';el.textContent=noteData[i].title;$('notes-list').querySelector('.empty-notes')?.remove();$('notes-list').appendChild(el);}
+function readNote(i){if(state.notes.includes(i)){notify(noteData[i].title+' — already recorded');return;}addNote(i);say([{tag:'FIELD NOTE RECOVERED',speaker:noteData[i].title.toUpperCase(),text:noteData[i].text}],()=>notify('NOTE ADDED TO FIELD LOG'));}
+function restorePower(){if(state.power){notify('Backup power is already running.');return;}state.power=true;$('signal-dot').style.background=colors.cyan;$('signal-label').textContent='POWER RESTORED';updateObjective('Recover the station archive','The terminal in the central wing is online.');say([{tag:'SYSTEM RESTORED',speaker:'STATION AUTOMATION',text:'Auxiliary power online. Main transmitter remains offline. Emergency lighting active.'},{tag:'PERSONAL LOG',speaker:'ELIAS',text:'Eleven years. I thought the silence would get easier. It did not.'}],()=>notify('THE STATION IS AWAKE'));}
+function accessArchive(){if(!state.power){notify('No power. The terminal is dark.');return;}if(state.archive){notify('Archive key acquired.');return;}state.archive=true;addNote(2);updateObjective('Find the shortwave receiver','The archive contains a final recording. The receiver is in the east wing.');say([{tag:'ARCHIVE UNLOCKED',speaker:'STATION AUTOMATION',text:'Archive recovered. One message is marked for personal delivery.'},{tag:'RECOVERED AUDIO',speaker:'MARA',text:'Elias, if you are hearing this, you came back. I never needed you to fix the storm. I only needed you to come inside.'}],()=>notify('ARCHIVE KEY STORED'));}
+function useRadio(){if(!state.power){notify('The receiver needs backup power.');return;}if(!state.archive){notify('A locked channel. Check the archive terminal first.');return;}if(state.signal){notify('The receiver is holding the signal.');return;}const options=[87.0,88.4,91.2,96.7,104.6];let idx=options.indexOf(state.frequency);idx=(idx+1)%options.length;state.frequency=options[idx];$('frequency-value').textContent=state.frequency.toFixed(1);if(state.frequency===88.4){state.signal=true;$('signal-label').textContent='SIGNAL LOCKED';$('signal-dot').style.background=colors.gold;$('frequency-value').style.color=colors.gold;updateObjective('Reach the rooftop beacon','The signal is clear. Activate the rooftop transmitter.');say([{tag:'SIGNAL LOCKED · 88.4 MHz',speaker:'UNKNOWN TRANSMISSION',text:'...Elias? Is that you? The line is full of weather. I cannot see the road anymore.'},{tag:'SIGNAL LOCKED · 88.4 MHz',speaker:'MARA',text:'You do not have to answer. Just leave the light on. I will know you heard me.'}],()=>notify('A VOICE FOUND ITS WAY HOME'));}else notify('Frequency '+state.frequency.toFixed(1)+' MHz — static. Press E to keep tuning.');}
+function activateBeacon(){if(!state.signal){notify('The beacon needs a stable signal first.');return;}if(state.beacon){notify('The beacon is already transmitting.');return;}state.beacon=true;updateObjective('Leave the station','The beacon is lit. The front door is waiting.');say([{tag:'BEACON ACTIVE',speaker:'STATION AUTOMATION',text:'Rooftop transmitter active. Signal strength: stable.'},{tag:'PERSONAL LOG',speaker:'ELIAS',text:'I spent eleven years keeping this place dark. I called it punishment. Maybe it was only fear.'}],()=>notify('THE LIGHT IS ON'));}
+function tryExit(){if(!state.beacon){notify('Not yet. There is still something to do.');return;}finishGame();}
+function finishGame(){state.ending=true;$('ending-notes').textContent=state.notes.length+' / 5';if(state.notes.length===5){$('ending-title').innerHTML='THE LIGHT<br><em>FINDS YOU</em>';$('ending-copy').textContent='At dawn, a reply arrives. Not through the receiver, but through the front door: three quiet knocks, then a familiar voice asking if the kettle still works. You open the door. For the first time in eleven years, the station is not keeping watch over an empty road.';}else{$('ending-title').innerHTML='THE SIGNAL<br><em>REMAINS</em>';$('ending-copy').textContent='You leave the beacon burning behind you. The road is still dark, and the past is still the past. But somewhere beyond the static, someone knows the light is on. For tonight, that is enough.';}show('ending-screen');}
+function nearObject(){let best=null,dist=Infinity;for(const o of objects){const d=Math.hypot(state.player.x-(o.x*T),state.player.y-(o.y*T));if(d<o.r+10&&d<dist){best=o;dist=d;}}return best;}
+function interact(){const o=nearObject();if(o)o.run();else notify('Nothing within reach.');}
+function solid(x,y){const tx=Math.floor(x/T),ty=Math.floor(y/T);return tx<0||ty<0||tx>=COLS||ty>=ROWS||state.map[ty][tx]===1;}
+function movePlayer(dx,dy,dt){const p=state.player;const len=Math.hypot(dx,dy)||1;dx=dx/len*p.speed*dt;dy=dy/len*p.speed*dt;const r=p.r;if(!solid(p.x+dx-r,p.y-r)&&!solid(p.x+dx+r,p.y-r)&&!solid(p.x+dx-r,p.y+r)&&!solid(p.x+dx+r,p.y+r))p.x+=dx;if(!solid(p.x-r,p.y+dy-r)&&!solid(p.x+r,p.y+dy-r)&&!solid(p.x-r,p.y+dy+r)&&!solid(p.x+r,p.y+dy+r))p.y+=dy;if(Math.abs(dx)+Math.abs(dy)>.1)p.face=Math.atan2(dy,dx);}
+function draw(){ctx.clearRect(0,0,W,H);const p=state.player;const camX=clamp(p.x-W/2,0,COLS*T-W),camY=clamp(p.y-H/2,0,ROWS*T-H);ctx.save();ctx.translate(-camX,-camY);
+for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){const wall=state.map[y][x]===1;ctx.fillStyle=wall?colors.wall:((x+y)%2?colors.floor:colors.floor2);ctx.fillRect(x*T,y*T,T,T);if(!wall){ctx.strokeStyle='#24313b';ctx.globalAlpha=.45;ctx.strokeRect(x*T+.5,y*T+.5,T-1,T-1);ctx.globalAlpha=1;}else{ctx.fillStyle='#2a3744';ctx.fillRect(x*T,y*T,T,3);ctx.fillStyle='#111923';ctx.fillRect(x*T,y*T+T-4,T,4);}}
+drawRoomLabels();objects.forEach(drawObject);drawPlayer();drawAmbient();ctx.restore();const o=nearObject();const hint=$('interaction-hint');if(o){hint.textContent=o.hint;hint.classList.add('visible');}else hint.classList.remove('visible');}
+function drawRoomLabels(){ctx.save();ctx.font='10px monospace';ctx.fillStyle='#607184';ctx.globalAlpha=.65;ctx.fillText('WEST WING · MAINTENANCE',56,65);ctx.fillText('CENTRAL ARCHIVE',390,65);ctx.fillText('EAST WING · RECEIVER',680,350);ctx.fillText('ROOFTOP ACCESS',710,75);ctx.restore();}
+function drawObject(o){const x=o.x*T,y=o.y*T;ctx.save();ctx.translate(x,y);let active=(o.id==='generator'&&state.power)||(o.id==='archive'&&state.archive)||(o.id==='radio'&&state.signal)||(o.id==='beacon'&&state.beacon);ctx.fillStyle=active?'#243d3b':'#26323d';ctx.strokeStyle=active?colors.cyan:'#667584';ctx.lineWidth=1.5;ctx.fillRect(-13,-11,26,22);ctx.strokeRect(-13,-11,26,22);ctx.fillStyle=active?colors.cyan:colors.gold;ctx.beginPath();ctx.arc(0,0,3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#91a0af';ctx.font='8px monospace';ctx.textAlign='center';ctx.fillText(o.id==='note1'||o.id==='note2'||o.id==='note3'||o.id==='note4'||o.id==='note5'?'▤':o.id==='radio'?'◉':o.id==='beacon'?'✦':'□',0,3);ctx.restore();}
+function drawPlayer(){const p=state.player;ctx.save();ctx.translate(p.x,p.y);ctx.shadowColor='#8bd9d0';ctx.shadowBlur=14;ctx.fillStyle='#8bd9d0';ctx.beginPath();ctx.arc(0,0,9,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#0b151a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(p.face)*13,Math.sin(p.face)*13);ctx.stroke();ctx.restore();}
+function drawAmbient(){ctx.fillStyle='#d5e2e8';ctx.globalAlpha=.025;for(let i=0;i<30;i++){const x=(i*137+Math.floor(state.playTime*8)%W)%W;const y=(i*79+Math.floor(state.playTime*13)%H)%H;ctx.fillRect(x,y,1,1);}ctx.globalAlpha=1;}
+function loop(t){const dt=Math.min((t-lastTime)/1000||0,.04);lastTime=t;if($('game-screen').classList.contains('active')){let dx=0,dy=0;if(keys.w||keys.ArrowUp)dy--;if(keys.s||keys.ArrowDown)dy++;if(keys.a||keys.ArrowLeft)dx--;if(keys.d||keys.ArrowRight)dx++;movePlayer(dx,dy,dt);state.playTime+=dt;draw();}requestAnimationFrame(loop);}
+function startGame(){state=freshState();$('notes-list').innerHTML='<p class="empty-notes">No notes collected.</p>';$('note-count').textContent='0/5';$('frequency-value').textContent='87.0';$('frequency-value').style.color='';$('signal-label').textContent='SEARCHING';$('signal-dot').style.background=colors.cyan;updateObjective('Wake the station','Find the backup generator in the west wing.');show('game-screen');say([{tag:'11:47 PM · NORTH COAST',speaker:'ELIAS',text:'The storm has knocked out the grid. I came back for the old equipment, nothing more.'},{tag:'11:49 PM · CONTROL ROOM',speaker:'ELIAS',text:'The receiver is warm. That is impossible. This station has been disconnected for eleven years.'},{tag:'INCOMING SIGNAL',speaker:'UNKNOWN',text:'...is anyone there?'}],()=>notify('FIND THE BACKUP GENERATOR'));}
+$('start-button').addEventListener('click',startGame);$('ending-restart').addEventListener('click',startGame);$('restart-button').addEventListener('click',startGame);
+$('pause-button').addEventListener('click',()=>show('pause-screen'));$('resume-button').addEventListener('click',()=>show('game-screen'));
+window.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key]=true;if(e.key.toLowerCase()==='e'&&$('game-screen').classList.contains('active'))interact();if(e.key==='Escape'&&$('game-screen').classList.contains('active'))show('pause-screen');if(e.key==='Escape'&&$('pause-screen').classList.contains('active'))show('game-screen');if(e.key==='Tab'){e.preventDefault();notify('Field notes: '+state.notes.length+'/5 collected.');}});
+window.addEventListener('keyup',e=>keys[e.key]=false);
+document.querySelectorAll('[data-move]').forEach(b=>{const k={up:'w',down:'s',left:'a',right:'d'}[b.dataset.move];b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false));});
+$('mobile-interact').addEventListener('click',interact);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&$('game-screen').classList.contains('active'))show('pause-screen');});
+requestAnimationFrame(loop);
+})();
