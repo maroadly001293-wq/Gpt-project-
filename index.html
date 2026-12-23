@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#080b12">
+  <meta name="description" content="THE LAST FREQUENCY — a quiet, atmospheric signal mystery.">
+  <title>THE LAST FREQUENCY</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="app">
+    <section id="title-screen" class="screen active">
+      <div class="title-mark">NIGHT TRANSMISSION <span>NO. 07</span></div>
+      <div class="title-content">
+        <p class="eyebrow">A SHORT STORY ABOUT THE THINGS WE LEAVE UNSAID</p>
+        <h1>THE LAST<br><em>FREQUENCY</em></h1>
+        <p class="title-copy">The station has been silent for eleven years.<br>Tonight, something answered.</p>
+        <button id="start-button" class="primary-button">BEGIN TRANSMISSION <b>↗</b></button>
+        <p class="small-note">A complete, self-contained story · 20–30 minutes</p>
+      </div>
+      <div class="title-footer"><span>INDEPENDENT INTERACTIVE FICTION</span><span>USE WASD / ARROWS TO MOVE</span></div>
+      <div class="title-orbit orbit-one"></div><div class="title-orbit orbit-two"></div>
+    </section>
+
+    <section id="game-screen" class="screen">
+      <header class="hud">
+        <div class="hud-brand">LF<span>/07</span></div>
+        <div class="hud-location"><small>LOCATION</small><strong id="location-label">TRANSMISSION ROOM</strong></div>
+        <div class="hud-status"><i id="signal-dot"></i><span id="signal-label">SEARCHING</span></div>
+        <button id="pause-button" class="icon-button" aria-label="Pause">Ⅱ</button>
+      </header>
+      <div class="game-layout">
+        <div class="world-wrap">
+          <canvas id="world" width="960" height="600" aria-label="Game world"></canvas>
+          <div id="interaction-hint" class="interaction-hint"></div>
+          <div id="toast" class="toast"></div>
+          <div class="vignette"></div>
+        </div>
+        <aside class="side-panel">
+          <div class="panel-section objective-section">
+            <p class="panel-label">CURRENT OBJECTIVE</p>
+            <h2 id="objective-title">Wake the station</h2>
+            <p id="objective-copy">Find a way to restore the power.</p>
+          </div>
+          <div class="panel-section">
+            <p class="panel-label">FIELD NOTES <span id="note-count">0/5</span></p>
+            <div id="notes-list" class="notes-list"><p class="empty-notes">No notes collected.</p></div>
+          </div>
+          <div class="panel-section frequency-section">
+            <p class="panel-label">RECEIVER</p>
+            <div class="frequency-readout"><span id="frequency-value">---</span><small>kHz</small></div>
+            <div class="signal-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="panel-footer">THE QUIET IS NEVER EMPTY.</div>
+        </aside>
+      </div>
+      <div class="mobile-controls" aria-label="Movement controls">
+        <div class="dpad">
+          <button data-move="up" aria-label="Move up">▲</button>
+          <button data-move="left" aria-label="Move left">◀</button>
+          <button data-move="down" aria-label="Move down">▼</button>
+          <button data-move="right" aria-label="Move right">▶</button>
+        </div>
+        <button id="mobile-interact" class="mobile-action">INTERACT</button>
+      </div>
+      <div class="control-hint">WASD / ARROWS <span>MOVE</span><b> E </b><span>INTERACT</span><b> TAB </b><span>NOTES</span></div>
+    </section>
+
+    <section id="dialogue-screen" class="screen overlay-screen">
+      <div class="dialogue-card">
+        <div class="dialogue-top"><span id="dialogue-tag">INCOMING TRANSMISSION</span><span id="dialogue-index">01 / 04</span></div>
+        <div class="speaker" id="dialogue-speaker">UNKNOWN</div>
+        <p id="dialogue-text"></p>
+        <button id="dialogue-next" class="primary-button">CONTINUE <b>→</b></button>
+      </div>
+    </section>
+
+    <section id="pause-screen" class="screen overlay-screen">
+      <div class="menu-card">
+        <p class="eyebrow">TRANSMISSION INTERRUPTED</p><h2>PAUSED</h2>
+        <button id="resume-button" class="primary-button">RESUME <b>→</b></button>
+        <button id="restart-button" class="quiet-button">RESTART STORY</button>
+        <p class="small-note">Your progress is saved on this device.</p>
+      </div>
+    </section>
+
+    <section id="ending-screen" class="screen">
+      <div class="ending-content">
+        <p class="eyebrow">TRANSMISSION COMPLETE</p>
+        <h1 id="ending-title">THE SIGNAL<br><em>REMAINS</em></h1>
+        <p id="ending-copy"></p>
+        <div class="ending-stats"><span>NOTES FOUND <b id="ending-notes">0 / 5</b></span><span>FREQUENCY <b>88.4 MHz</b></span></div>
+        <button id="ending-restart" class="primary-button">LISTEN AGAIN <b>↗</b></button>
+        <p class="small-note">Thank you for staying until the end.</p>
+      </div>
+    </section>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>
